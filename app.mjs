@@ -1,0 +1,22 @@
+import {seedNotes,createNote,sortNotes,filterNotes,updateNote,deleteNote,countCharacters} from './store.mjs';
+const $=s=>document.querySelector(s), KEY='moji.notes.v1';
+const els={list:$('#notesList'),count:$('#noteCount'),search:$('#searchInput'),title:$('#titleInput'),content:$('#contentInput'),date:$('#dateLine'),words:$('#wordCount'),edited:$('#editedTime'),save:$('#saveStatus'),editor:$('#editor'),empty:$('#emptyState'),sidebar:$('.sidebar'),scrim:$('#scrim'),toast:$('#toast'),favorite:$('#favoriteButton')};
+let notes=load(), selected=notes[0]?.id??null, saveTimer;
+function load(){try{const value=JSON.parse(localStorage.getItem(KEY));return Array.isArray(value)?value:seedNotes()}catch{return seedNotes()}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(notes));els.save.classList.remove('saving');els.save.innerHTML='<span></span> 已保存'}
+function scheduleSave(){els.save.classList.add('saving');els.save.innerHTML='<span></span> 保存中…';clearTimeout(saveTimer);saveTimer=setTimeout(persist,350)}
+const escape=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function relative(iso){const d=new Date(iso),today=new Date();if(d.toDateString()===today.toDateString())return d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});return d.toLocaleDateString('zh-CN',{month:'short',day:'numeric'})}
+function renderList(){const shown=sortNotes(filterNotes(notes,els.search.value));els.count.textContent=notes.length;els.list.innerHTML=shown.length?shown.map(n=>`<button class="note-card ${n.id===selected?'active':''}" data-id="${n.id}"><div class="note-card-top"><h3>${escape(n.title||'无标题笔记')}</h3>${n.favorite?'<span class="star">★</span>':''}</div><p>${escape(n.content.replace(/\n/g,' ')||'暂无内容')}</p><div class="note-meta"><span>${relative(n.updatedAt)}</span><span>${countCharacters(n.content)} 字</span></div></button>`).join(''):'<p style="padding:24px 10px;color:#aaa59b;font-size:12px;text-align:center">没有找到相关笔记</p>'}
+function renderEditor(){const n=notes.find(x=>x.id===selected),has=Boolean(n);els.editor.hidden=!has;els.empty.hidden=has;if(!n)return;els.title.value=n.title;els.content.value=n.content;els.date.textContent=new Date(n.createdAt).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});els.words.textContent=`${countCharacters(n.content)} 字`;els.edited.textContent=relative(n.updatedAt);els.favorite.textContent=n.favorite?'★':'☆';els.favorite.classList.toggle('star',n.favorite)}
+function render(){renderList();renderEditor()}
+function add(){const n=createNote();notes=[n,...notes];selected=n.id;els.search.value='';persist();render();setTimeout(()=>els.title.select());closeMenu()}
+function patchSelected(patch){if(!selected)return;notes=updateNote(notes,selected,patch);scheduleSave();renderList();renderEditor()}
+function remove(){if(!selected||!confirm('确定删除这篇笔记吗？此操作无法撤销。'))return;notes=deleteNote(notes,selected);selected=sortNotes(notes)[0]?.id??null;persist();render();showToast('笔记已删除')}
+function openMenu(){els.sidebar.classList.add('open');els.scrim.classList.add('show')}function closeMenu(){els.sidebar.classList.remove('open');els.scrim.classList.remove('show')}
+function showToast(msg){els.toast.textContent=msg;els.toast.classList.add('show');setTimeout(()=>els.toast.classList.remove('show'),1800)}
+els.list.addEventListener('click',e=>{const card=e.target.closest('[data-id]');if(card){selected=card.dataset.id;render();closeMenu()}});els.search.addEventListener('input',renderList);
+els.title.addEventListener('input',()=>patchSelected({title:els.title.value}));els.content.addEventListener('input',()=>patchSelected({content:els.content.value}));
+$('#newNote').addEventListener('click',add);$('#emptyNewNote').addEventListener('click',add);$('#deleteButton').addEventListener('click',remove);els.favorite.addEventListener('click',()=>{const n=notes.find(x=>x.id===selected);if(n)patchSelected({favorite:!n.favorite})});
+$('#openSidebar').addEventListener('click',openMenu);$('#closeSidebar').addEventListener('click',closeMenu);els.scrim.addEventListener('click',closeMenu);
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();els.search.focus()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();add()}});window.addEventListener('beforeunload',()=>{if(saveTimer)persist()});render();
